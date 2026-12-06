@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   CheckCircle2,
+  ClipboardPaste,
   ImagePlus,
   Loader2,
   RotateCcw,
@@ -42,6 +43,8 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isPasteReady, setIsPasteReady] = useState(false);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [isRecognizing, setIsRecognizing] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrStatus, setOcrStatus] = useState('');
@@ -53,27 +56,68 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   const gaps = detectInputGaps(form);
   const gapFields = new Set(gaps.map((g) => g.field));
 
+  const appendImageFiles = useCallback(
+    (fileList: File[]) => {
+      if (fileList.length === 0) return;
+      const remaining = 3 - images.length;
+      if (remaining <= 0) {
+        setOcrError('最多支持上传 3 张截图，请先移除已有截图后再添加');
+        return;
+      }
+
+      const accepted = fileList
+        .filter((f) => f.type.startsWith('image/'))
+        .slice(0, remaining);
+
+      const added: UploadedImage[] = accepted.map((file, idx) => ({
+        id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        name:
+          file.name && file.name !== 'image.png'
+            ? file.name
+            : `剪贴板截图_${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`,
+        previewUrl: URL.createObjectURL(file),
+        sizeKB: Math.max(1, Math.round(file.size / 1024)),
+      }));
+
+      if (added.length > 0) {
+        onImagesChange([...images, ...added]);
+        setOcrError(null);
+      }
+    },
+    [images, onImagesChange]
+  );
+
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const remaining = 3 - images.length;
-    if (remaining <= 0) return;
-
-    const accepted = Array.from(files)
-      .filter((f) => f.type.startsWith('image/'))
-      .slice(0, remaining);
-
-    const added: UploadedImage[] = accepted.map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: file.name,
-      previewUrl: URL.createObjectURL(file),
-      sizeKB: Math.max(1, Math.round(file.size / 1024)),
-    }));
-
-    if (added.length > 0) {
-      onImagesChange([...images, ...added]);
-      setOcrError(null);
-    }
+    appendImageFiles(Array.from(files));
   };
+
+  useEffect(() => {
+    if (!isPasteReady) return;
+
+    const handleWindowPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      const pastedImages: File[] = [];
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) pastedImages.push(file);
+        }
+      }
+
+      if (pastedImages.length > 0) {
+        e.preventDefault();
+        appendImageFiles(pastedImages);
+        setPasteNotice(`已通过 Ctrl+V 粘贴 ${pastedImages.length} 张截图`);
+        setTimeout(() => setPasteNotice(null), 2200);
+      }
+    };
+
+    window.addEventListener('paste', handleWindowPaste);
+    return () => window.removeEventListener('paste', handleWindowPaste);
+  }, [isPasteReady, appendImageFiles]);
 
   const removeImage = (id: string) => {
     const target = images.find((img) => img.id === id);
@@ -160,37 +204,59 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
 
       <div className="feeding-grid">
         <div className="dropzone-col">
-          <div
-            className={`dropzone ${isDragging ? 'dropzone-active' : ''}`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              handleFiles(e.dataTransfer.files);
-            }}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => {
-                handleFiles(e.target.files);
-                e.target.value = '';
+          <div className="upload-split-box">
+            {/* 上半部分（占 2/3）：拖拽或点击上传 */}
+            <div
+              className={`dropzone-top ${isDragging ? 'dropzone-active' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
               }}
-            />
-            <ImagePlus size={24} className="dropzone-icon" />
-            <div className="dropzone-title">
-              拖拽或点击上传截图（{images.length}/3 张）
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                handleFiles(e.dataTransfer.files);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  handleFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <ImagePlus size={32} className="dropzone-icon" />
+              <div className="dropzone-title">
+                拖拽或点击上传截图（{images.length}/3 张）
+              </div>
+              <div className="dropzone-hint">
+                价格页 / 参数水洗标 / 营业执照（纯本地识别）
+              </div>
             </div>
-            <div className="dropzone-hint">
-              价格页 / 参数水洗标 / 营业执照（纯本地识别）
+
+            {/* 下半部分（占 1/3，顶部虚线分割）：鼠标悬停直接 Ctrl+V 粘贴截图 */}
+            <div
+              className={`paste-zone ${isPasteReady ? 'paste-zone-active' : ''}`}
+              tabIndex={0}
+              onMouseEnter={() => setIsPasteReady(true)}
+              onMouseLeave={() => setIsPasteReady(false)}
+              onFocus={() => setIsPasteReady(true)}
+              onBlur={() => setIsPasteReady(false)}
+              title="将鼠标移至此区域后直接按 Ctrl+V 即可粘贴剪贴板截图"
+            >
+              <ClipboardPaste size={22} className="paste-zone-icon" />
+              <div className="paste-zone-title">
+                鼠标置于此处后 Ctrl+V 上传截图
+              </div>
+              {pasteNotice && (
+                <div className="paste-zone-notice">{pasteNotice}</div>
+              )}
             </div>
           </div>
 
