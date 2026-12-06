@@ -19,6 +19,22 @@ interface ReportPanelProps {
   onReportLoaded: (next: AuditReport) => void;
 }
 
+const EMPHASIS_PATTERN =
+  /(¥\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元\/g|元\/kg|元\/米|元\/组|元|g|kg|%)|低于物理成本线|跌破|倒挂|高危预警)/g;
+
+function renderEmphasizedText(text: string): React.ReactNode {
+  const parts = text.split(EMPHASIS_PATTERN);
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <strong key={idx} className="metric-emphasis">
+        {part}
+      </strong>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const ReportPanel: React.FC<ReportPanelProps> = ({
   agentPrompt,
   report,
@@ -170,10 +186,10 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
         </div>
       )}
 
-      {/* 红绿灯总评卡 */}
-      <div className={`verdict-hero verdict-${report.verdict.light}`}>
+      {/* 红绿灯总评卡：中性底色，仅标红/强调关键数据 */}
+      <div className={`verdict-hero verdict-hero-${report.verdict.light}`}>
         <div className="verdict-hero-top">
-          <span className="verdict-pill">
+          <span className={`verdict-pill verdict-pill-${report.verdict.light}`}>
             {report.verdict.light === 'red'
               ? 'RED · 高危红灯'
               : report.verdict.light === 'yellow'
@@ -185,8 +201,8 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
             置信度：{report.verdict.confidence} ｜ 审计日期：{report.meta.auditedAt}
           </span>
         </div>
-        <h3>{report.verdict.headline}</h3>
-        <p>{report.verdict.summary}</p>
+        <h3>{renderEmphasizedText(report.verdict.headline)}</h3>
+        <p>{renderEmphasizedText(report.verdict.summary)}</p>
         {report.verdict.dataGaps.length > 0 && (
           <div className="verdict-gaps">
             <strong>未核实缺口声明：</strong>

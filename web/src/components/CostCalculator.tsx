@@ -138,15 +138,20 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
         </div>
       </div>
 
-      <div className="hazard-chips">
-        <span className="hazard-chips-label">
-          <ShieldAlert size={14} /> 本品类常见暗雷：
-        </span>
-        {formula.commonHazards.map((h) => (
-          <span key={h} className="chip">
-            {h}
+      <div className="hazard-box">
+        <div className="hazard-box-title">
+          <ShieldAlert size={18} />
+          <span>
+            本品类常见<strong className="hazard-heiti">暗雷</strong>：
           </span>
-        ))}
+        </div>
+        <div className="hazard-chips">
+          {formula.commonHazards.map((h) => (
+            <span key={h} className="chip chip-lg">
+              {h}
+            </span>
+          ))}
+        </div>
       </div>
     </section>
   );
