@@ -197,10 +197,11 @@ async function runWebSearchBundle(payload, parentSignal) {
       parentSignal?.addEventListener('abort', onParentAbort, { once: true });
       try {
         const items = await searchFn(q.query, controller.signal);
-        return { label: q.label, query: q.query, items };
+        return { label: q.label, query: q.query, items, error: '' };
       } catch (err) {
-        warnings.push(`${q.label}检索失败：${err.message || String(err)}`);
-        return { label: q.label, query: q.query, items: [] };
+        const msg = err.message || String(err);
+        warnings.push(`${q.label}检索失败：${msg}`);
+        return { label: q.label, query: q.query, items: [], error: msg };
       } finally {
         clearTimeout(timeout);
         parentSignal?.removeEventListener('abort', onParentAbort);
@@ -291,6 +292,9 @@ function buildUserPrompt(payload, searchBundle) {
 
   if (searchBundle.provider !== 'none') {
     const blocks = searchBundle.sections.map((sec) => {
+      if (sec.error) {
+        return `### ${sec.label}（检索词：${sec.query}）\n- 联网检索失败（${sec.error}），不得假设未查到等于无记录，须标注未核实`;
+      }
       if (!sec.items.length) {
         return `### ${sec.label}（检索词：${sec.query}）\n- 未检索到相关公开条目`;
       }

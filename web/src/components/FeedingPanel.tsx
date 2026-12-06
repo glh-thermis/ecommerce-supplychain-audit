@@ -6,7 +6,6 @@ import {
   ClipboardPaste,
   ImagePlus,
   Loader2,
-  RotateCcw,
   ScanText,
   Sparkles,
   Trash2,
@@ -26,8 +25,6 @@ interface FeedingPanelProps {
   onFormChange: (next: AuditInputForm) => void;
   onCategoryChange: (category: CategoryId) => void;
   onImagesChange: (next: UploadedImage[]) => void;
-  onResetDemo: () => void;
-  onClearAll: () => void;
   onRunLiveAudit: () => void;
   onGenerateQuickReport: () => void;
   isAuditing: boolean;
@@ -39,8 +36,6 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   onFormChange,
   onCategoryChange,
   onImagesChange,
-  onResetDemo,
-  onClearAll,
   onRunLiveAudit,
   onGenerateQuickReport,
   isAuditing,
@@ -182,28 +177,6 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             网页端识图喂料 ↔ Agent 联网穿透 ↔ 红绿灯报告与成本底线测算
           </p>
         </div>
-        <div className="btn-row">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onResetDemo}
-            title="恢复 独等/UCUB GT309 示例数据"
-          >
-            <RotateCcw size={14} /> 载入示例
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              onClearAll();
-              setOcrSummary(null);
-              setOcrRawText(null);
-              setOcrError(null);
-            }}
-          >
-            清空表单
-          </button>
-        </div>
       </div>
 
       <div className="feeding-grid">
@@ -341,6 +314,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
         </div>
 
         <div className="form-col">
+          <div className="form-col-header">详细参数</div>
           <div className="form-row-2">
             <label
               className={`field ${gapFields.has('brandAndModel') ? 'field-gap' : ''}`}
@@ -470,7 +444,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
           <div className="home-cta-row">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-pill"
               onClick={onGenerateQuickReport}
               disabled={isAuditing}
             >
@@ -478,7 +452,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary btn-pill"
               onClick={onRunLiveAudit}
               disabled={isAuditing}
             >

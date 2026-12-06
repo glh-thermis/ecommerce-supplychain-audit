@@ -11,7 +11,6 @@ import {
   Loader2,
   ReceiptText,
   ShieldAlert,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { DEMO_AUDIT_REPORT } from '../data/demoReport';
@@ -30,7 +29,6 @@ interface ReportPanelProps {
   auditStage: AuditStageEvent | null;
   auditError: string | null;
   liveMeta: LiveAuditResultMeta | null;
-  onRunLiveAudit: () => void;
   onCancelAudit: () => void;
 }
 
@@ -58,7 +56,6 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
   auditStage,
   auditError,
   liveMeta,
-  onRunLiveAudit,
   onCancelAudit,
 }) => {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -133,27 +130,10 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={onRunLiveAudit}
-            disabled={isAuditing}
-          >
-            {isAuditing ? (
-              <>
-                <Loader2 size={14} className="spin" /> 实时穿透中…
-              </>
-            ) : (
-              <>
-                <Sparkles size={14} /> DeepSeek 实时出报告
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
             onClick={handleCopyPrompt}
           >
             {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
-            {copiedPrompt ? '已复制排查指令' : '复制 Agent 排查指令'}
+            {copiedPrompt ? '已复制排查指令' : '一键复制 Agent 排查指令'}
           </button>
 
           <button
@@ -281,6 +261,12 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
             {liveMeta.searchProvider === 'none' && (
               <span className="live-done-hint">
                 （当前未配博查/Tavily 搜索 Key，实时工商与抽检通报已按规则标注为待核实缺口）
+              </span>
+            )}
+            {liveMeta.searchWarnings.length > 0 && (
+              <span className="live-done-warn">
+                联网检索告警：{liveMeta.searchWarnings[0]}（请检查{' '}
+                <code>server/.env.local</code> 中的搜索 Key）
               </span>
             )}
           </div>

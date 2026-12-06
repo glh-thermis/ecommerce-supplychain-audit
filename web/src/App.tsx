@@ -48,38 +48,6 @@ export function App() {
     }));
   };
 
-  const handleResetDemo = () => {
-    auditAbortRef.current?.abort();
-    setIsAuditing(false);
-    setAuditStage(null);
-    setAuditError(null);
-    setLiveMeta(null);
-    setForm(DEMO_INPUT_FORM);
-    setReport(DEMO_AUDIT_REPORT);
-    setShowReport(true);
-  };
-
-  const handleClearAll = () => {
-    auditAbortRef.current?.abort();
-    setIsAuditing(false);
-    setAuditStage(null);
-    setAuditError(null);
-    setLiveMeta(null);
-    images.forEach((img) => URL.revokeObjectURL(img.previewUrl));
-    setImages([]);
-    setForm({
-      brandAndModel: '',
-      shipFrom: '',
-      actualPaidPrice: '',
-      category: form.category,
-      coreSpecText: '',
-      specQuantity: CATEGORY_FORMULAS[form.category].defaultQuantity,
-      rawUnitPrice: CATEGORY_FORMULAS[form.category].defaultUnitPrice,
-      companyName: '',
-    });
-    setShowReport(false);
-  };
-
   const costResult = useMemo(
     () =>
       calculateCostVerdict(
@@ -216,8 +184,6 @@ export function App() {
                   onFormChange={setForm}
                   onCategoryChange={handleCategoryChange}
                   onImagesChange={setImages}
-                  onResetDemo={handleResetDemo}
-                  onClearAll={handleClearAll}
                   onRunLiveAudit={handleRunLiveAudit}
                   onGenerateQuickReport={handleGenerateQuickReport}
                   isAuditing={isAuditing}
@@ -236,7 +202,6 @@ export function App() {
                     auditStage={auditStage}
                     auditError={auditError}
                     liveMeta={liveMeta}
-                    onRunLiveAudit={handleRunLiveAudit}
                     onCancelAudit={handleCancelAudit}
                   />
                 )}

@@ -531,6 +531,14 @@ code {
   gap: 12px;
 }
 
+.form-col-header {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
 .form-row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -618,8 +626,17 @@ code {
 
 .home-cta-row {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  margin-top: auto;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 2px;
+  margin-bottom: 10px;
+}
+
+.btn-pill {
+  border-radius: 999px;
+  padding: 9px 20px;
 }
 
 /* 成本底线计算器详细页 */
@@ -1179,4 +1196,12 @@ code {
   margin-top: 3px;
   font-size: 12px;
   color: #4b5563;
+}
+
+.live-done-warn {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--yellow-text);
+  font-weight: 500;
 }
