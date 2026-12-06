@@ -1,0 +1,312 @@
+import React, { useRef, useState } from 'react';
+import {
+  Building2,
+  Check,
+  ClipboardCheck,
+  Copy,
+  FileJson,
+  FileUp,
+  ReceiptText,
+  ShieldAlert,
+} from 'lucide-react';
+import { DEMO_AUDIT_REPORT } from '../data/demoReport';
+import type { AuditReport } from '../types/audit';
+import { parseAuditReportInput } from '../utils/promptBuilder';
+
+interface ReportPanelProps {
+  agentPrompt: string;
+  report: AuditReport;
+  onReportLoaded: (next: AuditReport) => void;
+}
+
+export const ReportPanel: React.FC<ReportPanelProps> = ({
+  agentPrompt,
+  report,
+  onReportLoaded,
+}) => {
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [showImportBox, setShowImportBox] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleCopyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(agentPrompt);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2000);
+    } catch {
+      setShowImportBox(true);
+    }
+  };
+
+  const handleParseText = () => {
+    const { report: parsed, error } = parseAuditReportInput(importText);
+    if (error || !parsed) {
+      setImportError(error ?? '解析失败');
+      return;
+    }
+    setImportError(null);
+    onReportLoaded(parsed);
+    setShowImportBox(false);
+    setImportText('');
+  };
+
+  const handleFileUpload = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result ?? '');
+      const { report: parsed, error } = parseAuditReportInput(content);
+      if (error || !parsed) {
+        setImportError(error ?? '文件解析失败');
+        setShowImportBox(true);
+        return;
+      }
+      setImportError(null);
+      onReportLoaded(parsed);
+      setShowImportBox(false);
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(report, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${report.meta.reportId || 'audit-report'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <section className="panel report-panel">
+      <div className="panel-header">
+        <div>
+          <h2>3. 人机协同指令与红绿灯审计报告</h2>
+          <p className="panel-subtitle">
+            复制指令交由 Agent 联网穿透，回填 JSON 后渲染 4 大审计模块
+          </p>
+        </div>
+
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleCopyPrompt}
+          >
+            {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
+            {copiedPrompt ? '已复制排查指令' : '一键复制 Agent 排查指令'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setShowImportBox((v) => !v)}
+          >
+            <FileJson size={14} /> 导入/粘贴报告
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <FileUp size={14} /> 读入文件
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.md,.txt"
+            hidden
+            onChange={(e) => {
+              handleFileUpload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+
+      {/* 可折叠的导入粘贴区 & 指令预览 */}
+      {showImportBox && (
+        <div className="import-box">
+          <div className="import-box-head">
+            <span>粘贴 Agent 返回的 JSON（或含 ```json 代码块的 Markdown）</span>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onReportLoaded(DEMO_AUDIT_REPORT)}
+              >
+                恢复 UCUB GT309 演示报告
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleExportJson}
+              >
+                导出当前报告 JSON
+              </button>
+            </div>
+          </div>
+          <textarea
+            rows={6}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder='{"meta": ..., "verdict": ..., "companyProfile": ..., "costBreakdown": ...}'
+          />
+          {importError && <div className="import-error">{importError}</div>}
+          <div className="import-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleParseText}
+            >
+              解析并渲染报告
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 红绿灯总评卡 */}
+      <div className={`verdict-hero verdict-${report.verdict.light}`}>
+        <div className="verdict-hero-top">
+          <span className="verdict-pill">
+            {report.verdict.light === 'red'
+              ? 'RED · 高危红灯'
+              : report.verdict.light === 'yellow'
+                ? 'YELLOW · 警惕黄灯'
+                : 'GREEN · 安全绿灯'}
+          </span>
+          <span className="report-meta-tags">
+            编号：{report.meta.reportId} ｜ 置信度：{report.verdict.confidence} ｜
+            审计日期：{report.meta.auditedAt}
+          </span>
+        </div>
+        <h3>{report.verdict.headline}</h3>
+        <p>{report.verdict.summary}</p>
+        {report.verdict.dataGaps.length > 0 && (
+          <div className="verdict-gaps">
+            <strong>未核实缺口声明：</strong>
+            <ul>
+              {report.verdict.dataGaps.map((gap, idx) => (
+                <li key={idx}>{gap}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* 4 大模块 */}
+      <div className="modules-grid">
+        {/* 模块 1：工商与马甲档案 */}
+        <article className="module-card">
+          <div className="module-title">
+            <Building2 size={16} /> 模块 1：工商与马甲档案
+          </div>
+          <dl className="kv-list">
+            <div>
+              <dt>企业全称</dt>
+              <dd>{report.companyProfile.legalEntity}</dd>
+            </div>
+            <div>
+              <dt>登记状态</dt>
+              <dd>{report.companyProfile.registrationStatus}</dd>
+            </div>
+            <div>
+              <dt>成立/资本</dt>
+              <dd>
+                {report.companyProfile.establishedDate} /{' '}
+                {report.companyProfile.registeredCapital}
+              </dd>
+            </div>
+            <div>
+              <dt>经营范围</dt>
+              <dd>{report.companyProfile.businessScope}</dd>
+            </div>
+            <div>
+              <dt>马甲风险</dt>
+              <dd className="highlight-warn">
+                {report.companyProfile.shellAndVestRisk}
+              </dd>
+            </div>
+          </dl>
+          <div className="module-foot">来源：{report.companyProfile.sourceNote}</div>
+        </article>
+
+        {/* 模块 2：成本明细表 */}
+        <article className="module-card">
+          <div className="module-title">
+            <ReceiptText size={16} /> 模块 2：成本明细穿透表
+          </div>
+          <div className="module-sub">
+            产业带：{report.costBreakdown.industryBelt} ｜ 行情：
+            {report.costBreakdown.rawMaterialUnitPrice}
+          </div>
+          <table className="cost-table">
+            <thead>
+              <tr>
+                <th>成本项</th>
+                <th>区间（元）</th>
+                <th>测算依据</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.costBreakdown.items.map((item, idx) => (
+                <tr key={idx}>
+                  <td>{item.name}</td>
+                  <td className="num">
+                    ¥{item.min}~{item.max}
+                  </td>
+                  <td>{item.basis}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="module-foot">
+            {report.costBreakdown.priceComparisonNote}
+          </div>
+        </article>
+
+        {/* 模块 3：监管暗雷预警 */}
+        <article className="module-card">
+          <div className="module-title">
+            <ShieldAlert size={16} /> 模块 3：监管暗雷预警
+          </div>
+          <div className="hazard-list">
+            {report.regulatoryHazards.map((hz, idx) => (
+              <div key={idx} className={`hazard-item hazard-${hz.severity}`}>
+                <div className="hazard-item-head">
+                  <span className="severity-badge">{hz.severity.toUpperCase()}</span>
+                  <strong>{hz.title}</strong>
+                </div>
+                <p>{hz.detail}</p>
+                <div className="hazard-evidence">依据：{hz.evidence}</div>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        {/* 模块 4：到手物理自测清单 */}
+        <article className="module-card">
+          <div className="module-title">
+            <ClipboardCheck size={16} /> 模块 4：到手物理自测清单
+          </div>
+          <div className="checklist">
+            {report.physicalChecklist.map((chk, idx) => (
+              <div key={idx} className="check-item">
+                <div className="check-step">{chk.step}</div>
+                <div className="check-method">方法：{chk.method}</div>
+                <div className="check-pass">✓ 合格：{chk.passCriteria}</div>
+                <div className="check-fail">✕ 翻车：{chk.failSignal}</div>
+              </div>
+            ))}
+          </div>
+        </article>
+      </div>
+    </section>
+  );
+};
