@@ -126,7 +126,6 @@ export function App() {
             >
               <Calculator size={16} />
               <span>成本底线计算器</span>
-              <span className={`tab-dot dot-${costResult.light}`} />
             </button>
           </div>
         </aside>
