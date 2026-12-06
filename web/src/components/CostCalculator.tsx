@@ -3,6 +3,7 @@ import { Calculator, Factory, ShieldAlert } from 'lucide-react';
 import { CATEGORY_FORMULAS } from '../data/categoryFormulas';
 import type {
   AuditInputForm,
+  CategoryId,
   CostCalculationResult,
 } from '../types/audit';
 
@@ -10,28 +11,46 @@ interface CostCalculatorProps {
   form: AuditInputForm;
   costResult: CostCalculationResult;
   onFormChange: (next: AuditInputForm) => void;
+  onCategoryChange: (category: CategoryId) => void;
 }
 
 export const CostCalculator: React.FC<CostCalculatorProps> = ({
   form,
   costResult,
   onFormChange,
+  onCategoryChange,
 }) => {
   const formula = CATEGORY_FORMULAS[form.category];
 
   return (
-    <div className="sidebar-calc">
-      <div className="sidebar-calc-head">
-        <div className="sidebar-calc-title">
-          <Calculator size={15} />
-          <span>产业带成本底线计算器</span>
+    <section className="panel page-panel">
+      <div className="panel-header">
+        <div>
+          <h1 className="page-h1">产业带成本底线实时计算器</h1>
+          <p className="panel-subtitle">
+            公式口径源自 <code>references/category_formulas.md</code>（SSOT），与主页表单实时联动
+          </p>
         </div>
-        <span className="belt-tag belt-tag-sm">
-          <Factory size={12} /> {formula.name}
+        <span className="belt-tag">
+          <Factory size={14} /> {formula.name}
         </span>
       </div>
 
-      <div className="sidebar-calc-inputs">
+      <div className="calc-inputs-3">
+        <label className="field">
+          <span>所属品类（切换公式）</span>
+          <select
+            value={form.category}
+            onChange={(e) => onCategoryChange(e.target.value as CategoryId)}
+          >
+            {Object.values(CATEGORY_FORMULAS).map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="field">
           <span>
             {formula.quantityLabel}（{formula.quantityUnit}）
@@ -71,28 +90,40 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
         </label>
       </div>
 
-      <div className="sidebar-calc-hint">
-        行情：{formula.unitPriceHint}；工艺固定项：{formula.craftDescription}
+      <div className="calc-hint">
+        <Calculator size={14} /> 行情参考：{formula.unitPriceHint}；工艺辅料固定项：
+        {formula.craftDescription}
       </div>
 
-      <div className="sidebar-kpi-list">
-        <div className="sidebar-kpi-row">
-          <span>核心原料成本</span>
-          <strong>¥{costResult.rawMaterialCost}</strong>
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">核心原料成本</div>
+          <div className="kpi-value">¥{costResult.rawMaterialCost}</div>
+          <div className="kpi-sub">
+            {form.specQuantity || 0}
+            {formula.quantityUnit} × {form.rawUnitPrice || 0}
+            {formula.unitPriceUnit}
+          </div>
         </div>
-        <div className="sidebar-kpi-row">
-          <span>真货出厂裸成本</span>
-          <strong>
+
+        <div className="kpi-card">
+          <div className="kpi-label">真货出厂裸成本区间</div>
+          <div className="kpi-value">
             ¥{costResult.nakedCostMin} ~ ¥{costResult.nakedCostMax}
-          </strong>
+          </div>
+          <div className="kpi-sub">不含快递、退货损耗与平台扣点</div>
         </div>
-        <div className="sidebar-kpi-row">
-          <span>最低履约保本线</span>
-          <strong>¥{costResult.totalFloorMin}</strong>
+
+        <div className="kpi-card">
+          <div className="kpi-label">最低履约保本线</div>
+          <div className="kpi-value">¥{costResult.totalFloorMin}</div>
+          <div className="kpi-sub">
+            含基础履约与扣点基准 ¥{formula.fulfillmentBaseline}
+          </div>
         </div>
       </div>
 
-      <div className={`verdict-banner verdict-banner-sm verdict-${costResult.light}`}>
+      <div className={`verdict-banner verdict-${costResult.light}`}>
         <div className="verdict-badge">
           {costResult.light === 'red'
             ? '红灯高危'
@@ -107,18 +138,16 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
         </div>
       </div>
 
-      <div className="sidebar-hazards">
-        <div className="hazard-chips-label">
-          <ShieldAlert size={13} /> 常见暗雷：
-        </div>
-        <div className="sidebar-hazard-tags">
-          {formula.commonHazards.map((h) => (
-            <span key={h} className="chip">
-              {h}
-            </span>
-          ))}
-        </div>
+      <div className="hazard-chips">
+        <span className="hazard-chips-label">
+          <ShieldAlert size={14} /> 本品类常见暗雷：
+        </span>
+        {formula.commonHazards.map((h) => (
+          <span key={h} className="chip">
+            {h}
+          </span>
+        ))}
       </div>
-    </div>
+    </section>
   );
 };

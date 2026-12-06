@@ -199,8 +199,8 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
         )}
       </div>
 
-      {/* 4 大模块 */}
-      <div className="modules-grid modules-grid-2col">
+      {/* 4 大模块：单列行排列（一行一个模块，内容紧凑无大片留白） */}
+      <div className="modules-stack">
         <article className="module-card">
           <div className="module-title">
             <Building2 size={16} /> 模块 1：工商与马甲档案
