@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
   Check,
   ClipboardCheck,
@@ -17,12 +18,14 @@ interface ReportPanelProps {
   agentPrompt: string;
   report: AuditReport;
   onReportLoaded: (next: AuditReport) => void;
+  onBackHome: () => void;
 }
 
 export const ReportPanel: React.FC<ReportPanelProps> = ({
   agentPrompt,
   report,
   onReportLoaded,
+  onBackHome,
 }) => {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [importText, setImportText] = useState('');
@@ -83,16 +86,24 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
   };
 
   return (
-    <section className="panel report-panel">
+    <section className="panel page-panel report-panel">
       <div className="panel-header">
         <div>
-          <h2>3. 人机协同指令与红绿灯审计报告</h2>
+          <h1 className="page-h1">审计报告结果页</h1>
           <p className="panel-subtitle">
-            复制指令交由 Agent 联网穿透，回填 JSON 后渲染 4 大审计模块
+            展示第一页识别与初筛结果，支持一键复制 Agent 排查指令并导入联网穿透报告
           </p>
         </div>
 
         <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onBackHome}
+          >
+            <ArrowLeft size={14} /> 返回喂料主页
+          </button>
+
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -130,7 +141,6 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
         </div>
       </div>
 
-      {/* 可折叠的导入粘贴区 & 指令预览 */}
       {showImportBox && (
         <div className="import-box">
           <div className="import-box-head">
@@ -182,8 +192,8 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
                 : 'GREEN · 安全绿灯'}
           </span>
           <span className="report-meta-tags">
-            编号：{report.meta.reportId} ｜ 置信度：{report.verdict.confidence} ｜
-            审计日期：{report.meta.auditedAt}
+            单品：{report.meta.brandAndModel} ｜ 编号：{report.meta.reportId} ｜
+            置信度：{report.verdict.confidence} ｜ 审计日期：{report.meta.auditedAt}
           </span>
         </div>
         <h3>{report.verdict.headline}</h3>
@@ -200,9 +210,8 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
         )}
       </div>
 
-      {/* 4 大模块 */}
-      <div className="modules-grid">
-        {/* 模块 1：工商与马甲档案 */}
+      {/* 4 大模块（桌面端 2x2 网格展示） */}
+      <div className="modules-grid modules-grid-2col">
         <article className="module-card">
           <div className="module-title">
             <Building2 size={16} /> 模块 1：工商与马甲档案
@@ -237,7 +246,6 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
           <div className="module-foot">来源：{report.companyProfile.sourceNote}</div>
         </article>
 
-        {/* 模块 2：成本明细表 */}
         <article className="module-card">
           <div className="module-title">
             <ReceiptText size={16} /> 模块 2：成本明细穿透表
@@ -271,7 +279,6 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
           </div>
         </article>
 
-        {/* 模块 3：监管暗雷预警 */}
         <article className="module-card">
           <div className="module-title">
             <ShieldAlert size={16} /> 模块 3：监管暗雷预警
@@ -290,7 +297,6 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
           </div>
         </article>
 
-        {/* 模块 4：到手物理自测清单 */}
         <article className="module-card">
           <div className="module-title">
             <ClipboardCheck size={16} /> 模块 4：到手物理自测清单

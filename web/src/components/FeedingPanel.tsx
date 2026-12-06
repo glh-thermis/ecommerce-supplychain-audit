@@ -1,9 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ImagePlus,
+  Loader2,
   RotateCcw,
+  ScanText,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { CATEGORY_FORMULAS } from '../data/categoryFormulas';
@@ -12,6 +16,7 @@ import type {
   CategoryId,
   UploadedImage,
 } from '../types/audit';
+import { extractInfoFromImages } from '../utils/imageExtractor';
 import { detectInputGaps } from '../utils/promptBuilder';
 
 interface FeedingPanelProps {
@@ -22,6 +27,7 @@ interface FeedingPanelProps {
   onImagesChange: (next: UploadedImage[]) => void;
   onResetDemo: () => void;
   onClearAll: () => void;
+  onGenerateAndGoResult: () => void;
 }
 
 export const FeedingPanel: React.FC<FeedingPanelProps> = ({
@@ -32,9 +38,17 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   onImagesChange,
   onResetDemo,
   onClearAll,
+  onGenerateAndGoResult,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isRecognizing, setIsRecognizing] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrStatus, setOcrStatus] = useState('');
+  const [ocrSummary, setOcrSummary] = useState<string | null>(null);
+  const [ocrRawText, setOcrRawText] = useState<string | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [showRawText, setShowRawText] = useState(false);
 
   const gaps = detectInputGaps(form);
   const gapFields = new Set(gaps.map((g) => g.field));
@@ -57,6 +71,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
 
     if (added.length > 0) {
       onImagesChange([...images, ...added]);
+      setOcrError(null);
     }
   };
 
@@ -68,13 +83,55 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
     onImagesChange(images.filter((img) => img.id !== id));
   };
 
+  const handleRecognizeImages = async () => {
+    if (images.length === 0) {
+      setOcrError('请先拖拽或上传至少 1 张商品/营业执照截图');
+      return;
+    }
+    setIsRecognizing(true);
+    setOcrError(null);
+    setOcrSummary(null);
+    setOcrProgress(5);
+    setOcrStatus('准备识别...');
+
+    try {
+      const result = await extractInfoFromImages(images, (pct, msg) => {
+        setOcrProgress(pct);
+        setOcrStatus(msg);
+      });
+
+      setOcrRawText(result.rawText);
+
+      if (result.matchedLabels.length > 0) {
+        onFormChange({
+          ...form,
+          ...result.extractedFields,
+        });
+        setOcrSummary(
+          `已自动识别并回填 ${result.matchedLabels.length} 个栏目：${result.matchedLabels.join('、')}`
+        );
+      } else {
+        setOcrSummary(
+          '已完成图片文字识别，但未自动匹配到标准字段，可展开识别原文手动核对或补充。'
+        );
+        setShowRawText(true);
+      }
+    } catch (err) {
+      setOcrError(
+        `图片识别失败：${err instanceof Error ? err.message : '请检查图片清晰度或网络连接'}`
+      );
+    } finally {
+      setIsRecognizing(false);
+    }
+  };
+
   return (
-    <section className="panel">
+    <section className="panel page-panel">
       <div className="panel-header">
         <div>
-          <h2>1. 极简喂料与缺口拦截区</h2>
+          <h1 className="page-h1">极简喂料与智能识图主页</h1>
           <p className="panel-subtitle">
-            本地拖拽商品截图 + 结构化关键参数，自动拦截缺失项
+            上传商品价格页 / 水洗标 / 营业执照截图，一键识别提取到右侧各栏目，完成缺口核验后生成审计结果
           </p>
         </div>
         <div className="btn-row">
@@ -89,15 +146,20 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={onClearAll}
+            onClick={() => {
+              onClearAll();
+              setOcrSummary(null);
+              setOcrRawText(null);
+              setOcrError(null);
+            }}
           >
             清空表单
           </button>
         </div>
       </div>
 
-      {/* 截图喂料区 */}
-      <div className="feeding-grid">
+      {/* 截图喂料与识别区 + 右侧结构化表单 */}
+      <div className="feeding-grid feeding-grid-home">
         <div className="dropzone-col">
           <div
             className={`dropzone ${isDragging ? 'dropzone-active' : ''}`}
@@ -124,12 +186,12 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
                 e.target.value = '';
               }}
             />
-            <ImagePlus size={24} className="dropzone-icon" />
+            <ImagePlus size={26} className="dropzone-icon" />
             <div className="dropzone-title">
               拖拽或点击上传截图（{images.length}/3 张）
             </div>
             <div className="dropzone-hint">
-              建议：价格页 / 参数水洗标 / 店铺营业执照（仅本地预览）
+              支持价格页 / 参数水洗标 / 店铺营业执照（纯本地识别，不上传服务器）
             </div>
           </div>
 
@@ -156,12 +218,68 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
               ))}
             </div>
           )}
+
+          {/* 一键识图提取按钮 */}
+          <button
+            type="button"
+            className="btn btn-primary ocr-trigger-btn"
+            disabled={isRecognizing || images.length === 0}
+            onClick={handleRecognizeImages}
+          >
+            {isRecognizing ? (
+              <>
+                <Loader2 size={15} className="spin" /> 正在识图提取（{ocrProgress}%）
+              </>
+            ) : (
+              <>
+                <ScanText size={15} /> 识别图片并提取到右侧栏目
+              </>
+            )}
+          </button>
+
+          {isRecognizing && (
+            <div className="ocr-progress-wrap">
+              <div className="ocr-progress-bar">
+                <div
+                  className="ocr-progress-fill"
+                  style={{ width: `${ocrProgress}%` }}
+                />
+              </div>
+              <div className="ocr-progress-text">{ocrStatus}</div>
+            </div>
+          )}
+
+          {ocrSummary && (
+            <div className="ocr-summary">
+              <Sparkles size={14} />
+              <span>{ocrSummary}</span>
+            </div>
+          )}
+
+          {ocrError && <div className="import-error">{ocrError}</div>}
+
+          {ocrRawText && (
+            <div className="ocr-raw-wrap">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowRawText((v) => !v)}
+              >
+                {showRawText ? '收起 OCR 识别原文' : '查看 OCR 识别原文'}
+              </button>
+              {showRawText && (
+                <pre className="ocr-raw-pre">{ocrRawText}</pre>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 右侧结构化表单 */}
         <div className="form-col">
           <div className="form-row-2">
-            <label className={`field ${gapFields.has('brandAndModel') ? 'field-gap' : ''}`}>
+            <label
+              className={`field ${gapFields.has('brandAndModel') ? 'field-gap' : ''}`}
+            >
               <span>
                 品牌 / 款号 <em>*</em>
               </span>
@@ -191,7 +309,9 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
           </div>
 
           <div className="form-row-2">
-            <label className={`field ${gapFields.has('shipFrom') ? 'field-gap' : ''}`}>
+            <label
+              className={`field ${gapFields.has('shipFrom') ? 'field-gap' : ''}`}
+            >
               <span>
                 发货地 <em>*</em>
               </span>
@@ -228,7 +348,9 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             </label>
           </div>
 
-          <label className={`field ${gapFields.has('coreSpecText') ? 'field-gap' : ''}`}>
+          <label
+            className={`field ${gapFields.has('coreSpecText') ? 'field-gap' : ''}`}
+          >
             <span>
               充绒克重 / 核心参数 <em>*</em>
             </span>
@@ -242,7 +364,9 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             />
           </label>
 
-          <label className={`field ${gapFields.has('companyName') ? 'field-gap' : ''}`}>
+          <label
+            className={`field ${gapFields.has('companyName') ? 'field-gap' : ''}`}
+          >
             <span>
               营业执照企业全称 <em>*</em>
             </span>
@@ -255,31 +379,41 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
               }
             />
           </label>
+
+          {/* 缺口拦截与 10 秒补全指引 */}
+          {gaps.length > 0 ? (
+            <div className="gap-alert">
+              <div className="gap-alert-title">
+                <AlertTriangle size={16} />
+                检测到 {gaps.length} 项关键核查缺口（建议补全后再生成结果）
+              </div>
+              <ul>
+                {gaps.map((g) => (
+                  <li key={g.field}>
+                    <strong>{g.label}：</strong>
+                    {g.tip}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="gap-ok">
+              <CheckCircle2 size={16} />
+              关键喂料字段已齐备，可立即生成识别与审计结果，或复制指令交由 Agent 联网穿透。
+            </div>
+          )}
+
+          <div className="home-cta-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onGenerateAndGoResult}
+            >
+              生成审计结果并跳转至第二页 <ArrowRight size={15} />
+            </button>
+          </div>
         </div>
       </div>
-
-      {/* 缺口拦截与 10 秒补全指引 */}
-      {gaps.length > 0 ? (
-        <div className="gap-alert">
-          <div className="gap-alert-title">
-            <AlertTriangle size={16} />
-            检测到 {gaps.length} 项关键核查缺口（建议补全后再交由 Agent 联网穿透）
-          </div>
-          <ul>
-            {gaps.map((g) => (
-              <li key={g.field}>
-                <strong>{g.label}：</strong>
-                {g.tip}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <div className="gap-ok">
-          <CheckCircle2 size={16} />
-          关键喂料字段已齐备，可直接生成 Agent 排查指令进行联网穿透。
-        </div>
-      )}
     </section>
   );
 };
