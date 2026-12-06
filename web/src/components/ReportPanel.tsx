@@ -1,22 +1,37 @@
 import React, { useRef, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
   Check,
+  CheckCircle2,
   ClipboardCheck,
   Copy,
   FileJson,
   FileUp,
+  Loader2,
   ReceiptText,
   ShieldAlert,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { DEMO_AUDIT_REPORT } from '../data/demoReport';
 import type { AuditReport } from '../types/audit';
+import type {
+  AuditStageEvent,
+  LiveAuditResultMeta,
+} from '../utils/liveAuditClient';
 import { parseAuditReportInput } from '../utils/promptBuilder';
 
 interface ReportPanelProps {
   agentPrompt: string;
   report: AuditReport;
   onReportLoaded: (next: AuditReport) => void;
+  isAuditing: boolean;
+  auditStage: AuditStageEvent | null;
+  auditError: string | null;
+  liveMeta: LiveAuditResultMeta | null;
+  onRunLiveAudit: () => void;
+  onCancelAudit: () => void;
 }
 
 const EMPHASIS_PATTERN =
@@ -39,6 +54,12 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
   agentPrompt,
   report,
   onReportLoaded,
+  isAuditing,
+  auditStage,
+  auditError,
+  liveMeta,
+  onRunLiveAudit,
+  onCancelAudit,
 }) => {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [importText, setImportText] = useState('');
@@ -112,15 +133,32 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={handleCopyPrompt}
+            onClick={onRunLiveAudit}
+            disabled={isAuditing}
           >
-            {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
-            {copiedPrompt ? '已复制排查指令' : '一键复制 Agent 排查指令'}
+            {isAuditing ? (
+              <>
+                <Loader2 size={14} className="spin" /> 实时穿透中…
+              </>
+            ) : (
+              <>
+                <Sparkles size={14} /> DeepSeek 实时出报告
+              </>
+            )}
           </button>
 
           <button
             type="button"
             className="btn btn-secondary btn-sm"
+            onClick={handleCopyPrompt}
+          >
+            {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
+            {copiedPrompt ? '已复制排查指令' : '复制 Agent 排查指令'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
             onClick={() => setShowImportBox((v) => !v)}
           >
             <FileJson size={14} /> 导入/粘贴报告
@@ -182,6 +220,69 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
             >
               解析并渲染报告
             </button>
+          </div>
+        </div>
+      )}
+
+      {isAuditing && (
+        <div className="live-progress-card">
+          <div className="live-progress-head">
+            <div className="live-progress-title">
+              <Loader2 size={16} className="spin" />
+              <span>
+                DeepSeek 实时穿透审计进行中（步骤 {auditStage?.step ?? 1}/
+                {auditStage?.total ?? 4}）
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onCancelAudit}
+            >
+              <X size={14} /> 取消
+            </button>
+          </div>
+          <div className="live-progress-track">
+            <div
+              className="live-progress-fill"
+              style={{ width: `${auditStage?.percent ?? 12}%` }}
+            />
+          </div>
+          <div className="live-progress-msg">
+            {auditStage?.message || '正在连接本地审计后端…'}
+          </div>
+        </div>
+      )}
+
+      {auditError && !isAuditing && (
+        <div className="live-error-banner">
+          <AlertCircle size={16} />
+          <div>
+            <strong>实时审计未能完成：</strong>
+            <span>{auditError}</span>
+          </div>
+        </div>
+      )}
+
+      {liveMeta && !isAuditing && !auditError && (
+        <div className="live-done-banner">
+          <CheckCircle2 size={16} />
+          <div>
+            <span>
+              <strong>DeepSeek（{liveMeta.model}）实时穿透完成</strong> · 耗时{' '}
+              {(liveMeta.elapsedMs / 1000).toFixed(1)}s
+              {liveMeta.savedFile ? (
+                <>
+                  {' '}
+                  · 已自动归档至 <code>{liveMeta.savedFile}</code>
+                </>
+              ) : null}
+            </span>
+            {liveMeta.searchProvider === 'none' && (
+              <span className="live-done-hint">
+                （当前未配博查/Tavily 搜索 Key，实时工商与抽检通报已按规则标注为待核实缺口）
+              </span>
+            )}
           </div>
         </div>
       )}

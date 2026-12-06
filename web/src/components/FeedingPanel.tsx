@@ -28,7 +28,9 @@ interface FeedingPanelProps {
   onImagesChange: (next: UploadedImage[]) => void;
   onResetDemo: () => void;
   onClearAll: () => void;
-  onGenerateReport: () => void;
+  onRunLiveAudit: () => void;
+  onGenerateQuickReport: () => void;
+  isAuditing: boolean;
 }
 
 export const FeedingPanel: React.FC<FeedingPanelProps> = ({
@@ -39,7 +41,9 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   onImagesChange,
   onResetDemo,
   onClearAll,
-  onGenerateReport,
+  onRunLiveAudit,
+  onGenerateQuickReport,
+  isAuditing,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -466,10 +470,29 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
           <div className="home-cta-row">
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={onGenerateReport}
+              className="btn btn-secondary"
+              onClick={onGenerateQuickReport}
+              disabled={isAuditing}
             >
-              生成并查看审查报告结果 <ArrowDown size={15} />
+              本地公式极速初算 <ArrowDown size={15} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onRunLiveAudit}
+              disabled={isAuditing}
+            >
+              {isAuditing ? (
+                <>
+                  <Loader2 size={15} className="spin" />
+                  DeepSeek 实时穿透中…
+                </>
+              ) : (
+                <>
+                  <Sparkles size={15} />
+                  DeepSeek 实时穿透审计
+                </>
+              )}
             </button>
           </div>
         </div>

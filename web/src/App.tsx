@@ -16,6 +16,11 @@ import type {
   UploadedImage,
 } from './types/audit';
 import { buildQuickReportFromForm } from './utils/imageExtractor';
+import {
+  runLiveAuditStream,
+  type AuditStageEvent,
+  type LiveAuditResultMeta,
+} from './utils/liveAuditClient';
 import { buildAgentAuditPrompt } from './utils/promptBuilder';
 
 type SidebarPage = 'home' | 'calculator';
@@ -26,7 +31,12 @@ export function App() {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [report, setReport] = useState<AuditReport>(DEMO_AUDIT_REPORT);
   const [showReport, setShowReport] = useState<boolean>(true);
+  const [isAuditing, setIsAuditing] = useState<boolean>(false);
+  const [auditStage, setAuditStage] = useState<AuditStageEvent | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [liveMeta, setLiveMeta] = useState<LiveAuditResultMeta | null>(null);
   const mainViewportRef = useRef<HTMLElement>(null);
+  const auditAbortRef = useRef<AbortController | null>(null);
 
   const handleCategoryChange = (category: CategoryId) => {
     const formula = CATEGORY_FORMULAS[category];
@@ -39,12 +49,22 @@ export function App() {
   };
 
   const handleResetDemo = () => {
+    auditAbortRef.current?.abort();
+    setIsAuditing(false);
+    setAuditStage(null);
+    setAuditError(null);
+    setLiveMeta(null);
     setForm(DEMO_INPUT_FORM);
     setReport(DEMO_AUDIT_REPORT);
     setShowReport(true);
   };
 
   const handleClearAll = () => {
+    auditAbortRef.current?.abort();
+    setIsAuditing(false);
+    setAuditStage(null);
+    setAuditError(null);
+    setLiveMeta(null);
     images.forEach((img) => URL.revokeObjectURL(img.previewUrl));
     setImages([]);
     setForm({
@@ -82,10 +102,7 @@ export function App() {
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleGenerateReport = () => {
-    const nextReport = buildQuickReportFromForm(form, costResult);
-    setReport(nextReport);
-    setShowReport(true);
+  const scrollToReport = () => {
     requestAnimationFrame(() => {
       const reportEl = document.getElementById('section-report');
       if (reportEl && mainViewportRef.current) {
@@ -97,6 +114,65 @@ export function App() {
         });
       }
     });
+  };
+
+  const handleGenerateQuickReport = () => {
+    const nextReport = buildQuickReportFromForm(form, costResult);
+    setReport(nextReport);
+    setLiveMeta(null);
+    setAuditError(null);
+    setShowReport(true);
+    scrollToReport();
+  };
+
+  const handleCancelAudit = () => {
+    auditAbortRef.current?.abort();
+    auditAbortRef.current = null;
+    setIsAuditing(false);
+  };
+
+  const handleRunLiveAudit = async () => {
+    auditAbortRef.current?.abort();
+    const controller = new AbortController();
+    auditAbortRef.current = controller;
+
+    setShowReport(true);
+    setIsAuditing(true);
+    setAuditError(null);
+    setLiveMeta(null);
+    setAuditStage({
+      step: 1,
+      total: 4,
+      percent: 10,
+      message: '正在连接本地审计后端并读取项目防幻觉规范…',
+    });
+    scrollToReport();
+
+    await runLiveAuditStream(
+      form,
+      costResult,
+      {
+        onStage: (stage) => {
+          setAuditStage(stage);
+        },
+        onResult: (nextReport, meta) => {
+          setReport(nextReport);
+          setLiveMeta(meta);
+          setIsAuditing(false);
+          setAuditStage(null);
+        },
+        onError: (msg) => {
+          setAuditError(msg);
+          setIsAuditing(false);
+          setAuditStage(null);
+        },
+      },
+      controller.signal
+    );
+
+    if (auditAbortRef.current === controller) {
+      auditAbortRef.current = null;
+    }
   };
 
   return (
@@ -142,14 +218,26 @@ export function App() {
                   onImagesChange={setImages}
                   onResetDemo={handleResetDemo}
                   onClearAll={handleClearAll}
-                  onGenerateReport={handleGenerateReport}
+                  onRunLiveAudit={handleRunLiveAudit}
+                  onGenerateQuickReport={handleGenerateQuickReport}
+                  isAuditing={isAuditing}
                 />
 
                 {showReport && (
                   <ReportPanel
                     agentPrompt={agentPrompt}
                     report={report}
-                    onReportLoaded={setReport}
+                    onReportLoaded={(next) => {
+                      setReport(next);
+                      setLiveMeta(null);
+                      setAuditError(null);
+                    }}
+                    isAuditing={isAuditing}
+                    auditStage={auditStage}
+                    auditError={auditError}
+                    liveMeta={liveMeta}
+                    onRunLiveAudit={handleRunLiveAudit}
+                    onCancelAudit={handleCancelAudit}
                   />
                 )}
               </>

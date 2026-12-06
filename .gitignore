@@ -2,5 +2,9 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+.env
+.env.*
+!.env.local.example
+!server/.env.local.example
 .DS_Store
 *.bak
