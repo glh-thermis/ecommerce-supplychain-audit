@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
+  ArrowDown,
   CheckCircle2,
   ImagePlus,
   Loader2,
@@ -27,7 +27,7 @@ interface FeedingPanelProps {
   onImagesChange: (next: UploadedImage[]) => void;
   onResetDemo: () => void;
   onClearAll: () => void;
-  onGenerateAndGoResult: () => void;
+  onGenerateReport: () => void;
 }
 
 export const FeedingPanel: React.FC<FeedingPanelProps> = ({
@@ -38,7 +38,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   onImagesChange,
   onResetDemo,
   onClearAll,
-  onGenerateAndGoResult,
+  onGenerateReport,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -126,12 +126,12 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   };
 
   return (
-    <section className="panel page-panel">
+    <section id="section-feeding" className="panel page-panel">
       <div className="panel-header">
         <div>
           <h1 className="page-h1">极简喂料与智能识图主页</h1>
           <p className="panel-subtitle">
-            上传商品价格页 / 水洗标 / 营业执照截图，一键识别提取到右侧各栏目，完成缺口核验后生成审计结果
+            网页端识图喂料 ↔ Agent 联网穿透 ↔ 红绿灯报告与成本底线测算
           </p>
         </div>
         <div className="btn-row">
@@ -158,8 +158,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
         </div>
       </div>
 
-      {/* 截图喂料与识别区 + 右侧结构化表单 */}
-      <div className="feeding-grid feeding-grid-home">
+      <div className="feeding-grid">
         <div className="dropzone-col">
           <div
             className={`dropzone ${isDragging ? 'dropzone-active' : ''}`}
@@ -186,12 +185,12 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
                 e.target.value = '';
               }}
             />
-            <ImagePlus size={26} className="dropzone-icon" />
+            <ImagePlus size={24} className="dropzone-icon" />
             <div className="dropzone-title">
               拖拽或点击上传截图（{images.length}/3 张）
             </div>
             <div className="dropzone-hint">
-              支持价格页 / 参数水洗标 / 店铺营业执照（纯本地识别，不上传服务器）
+              价格页 / 参数水洗标 / 营业执照（纯本地识别）
             </div>
           </div>
 
@@ -219,7 +218,6 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             </div>
           )}
 
-          {/* 一键识图提取按钮 */}
           <button
             type="button"
             className="btn btn-primary ocr-trigger-btn"
@@ -267,14 +265,11 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
               >
                 {showRawText ? '收起 OCR 识别原文' : '查看 OCR 识别原文'}
               </button>
-              {showRawText && (
-                <pre className="ocr-raw-pre">{ocrRawText}</pre>
-              )}
+              {showRawText && <pre className="ocr-raw-pre">{ocrRawText}</pre>}
             </div>
           )}
         </div>
 
-        {/* 右侧结构化表单 */}
         <div className="form-col">
           <div className="form-row-2">
             <label
@@ -380,7 +375,6 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             />
           </label>
 
-          {/* 缺口拦截与 10 秒补全指引 */}
           {gaps.length > 0 ? (
             <div className="gap-alert">
               <div className="gap-alert-title">
@@ -399,7 +393,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
           ) : (
             <div className="gap-ok">
               <CheckCircle2 size={16} />
-              关键喂料字段已齐备，可立即生成识别与审计结果，或复制指令交由 Agent 联网穿透。
+              关键喂料字段已齐备，可生成下方审查报告结果，或复制指令交由 Agent 联网穿透。
             </div>
           )}
 
@@ -407,9 +401,9 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={onGenerateAndGoResult}
+              onClick={onGenerateReport}
             >
-              生成审计结果并跳转至第二页 <ArrowRight size={15} />
+              生成并查看审查报告结果 <ArrowDown size={15} />
             </button>
           </div>
         </div>

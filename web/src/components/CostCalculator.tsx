@@ -20,20 +20,18 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
   const formula = CATEGORY_FORMULAS[form.category];
 
   return (
-    <section className="panel">
-      <div className="panel-header">
-        <div>
-          <h2>2. 产业带成本底线实时计算器</h2>
-          <p className="panel-subtitle">
-            公式口径源自 <code>references/category_formulas.md</code>（SSOT）
-          </p>
+    <div className="sidebar-calc">
+      <div className="sidebar-calc-head">
+        <div className="sidebar-calc-title">
+          <Calculator size={15} />
+          <span>产业带成本底线计算器</span>
         </div>
-        <span className="belt-tag">
-          <Factory size={14} /> {formula.name}
+        <span className="belt-tag belt-tag-sm">
+          <Factory size={12} /> {formula.name}
         </span>
       </div>
 
-      <div className="calc-inputs">
+      <div className="sidebar-calc-inputs">
         <label className="field">
           <span>
             {formula.quantityLabel}（{formula.quantityUnit}）
@@ -73,42 +71,28 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
         </label>
       </div>
 
-      <div className="calc-hint">
-        <Calculator size={14} /> 行情参考：{formula.unitPriceHint}；工艺辅料固定项：
-        {formula.craftDescription}
+      <div className="sidebar-calc-hint">
+        行情：{formula.unitPriceHint}；工艺固定项：{formula.craftDescription}
       </div>
 
-      {/* 测算结果 KPI 卡片 */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">核心原料成本</div>
-          <div className="kpi-value">¥{costResult.rawMaterialCost}</div>
-          <div className="kpi-sub">
-            {form.specQuantity || 0}
-            {formula.quantityUnit} × {form.rawUnitPrice || 0}
-            {formula.unitPriceUnit}
-          </div>
+      <div className="sidebar-kpi-list">
+        <div className="sidebar-kpi-row">
+          <span>核心原料成本</span>
+          <strong>¥{costResult.rawMaterialCost}</strong>
         </div>
-
-        <div className="kpi-card">
-          <div className="kpi-label">真货出厂裸成本区间</div>
-          <div className="kpi-value">
+        <div className="sidebar-kpi-row">
+          <span>真货出厂裸成本</span>
+          <strong>
             ¥{costResult.nakedCostMin} ~ ¥{costResult.nakedCostMax}
-          </div>
-          <div className="kpi-sub">不含快递、退货损耗与平台扣点</div>
+          </strong>
         </div>
-
-        <div className="kpi-card">
-          <div className="kpi-label">最低履约保本线</div>
-          <div className="kpi-value">¥{costResult.totalFloorMin}</div>
-          <div className="kpi-sub">
-            含基础履约与扣点基准 ¥{formula.fulfillmentBaseline}
-          </div>
+        <div className="sidebar-kpi-row">
+          <span>最低履约保本线</span>
+          <strong>¥{costResult.totalFloorMin}</strong>
         </div>
       </div>
 
-      {/* 红绿灯判定条 */}
-      <div className={`verdict-banner verdict-${costResult.light}`}>
+      <div className={`verdict-banner verdict-banner-sm verdict-${costResult.light}`}>
         <div className="verdict-badge">
           {costResult.light === 'red'
             ? '红灯高危'
@@ -123,17 +107,18 @@ export const CostCalculator: React.FC<CostCalculatorProps> = ({
         </div>
       </div>
 
-      {/* 高频暗雷提示 */}
-      <div className="hazard-chips">
-        <span className="hazard-chips-label">
-          <ShieldAlert size={14} /> 本品类常见暗雷：
-        </span>
-        {formula.commonHazards.map((h) => (
-          <span key={h} className="chip">
-            {h}
-          </span>
-        ))}
+      <div className="sidebar-hazards">
+        <div className="hazard-chips-label">
+          <ShieldAlert size={13} /> 常见暗雷：
+        </div>
+        <div className="sidebar-hazard-tags">
+          {formula.commonHazards.map((h) => (
+            <span key={h} className="chip">
+              {h}
+            </span>
+          ))}
+        </div>
       </div>
-    </section>
+    </div>
   );
 };

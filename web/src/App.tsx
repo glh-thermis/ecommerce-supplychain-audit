@@ -1,10 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  Calculator,
-  FileCheck2,
-  ScanSearch,
-  ShieldCheck,
-} from 'lucide-react';
+import { FileCheck2, ScanSearch } from 'lucide-react';
 import { CostCalculator } from './components/CostCalculator';
 import { FeedingPanel } from './components/FeedingPanel';
 import { ReportPanel } from './components/ReportPanel';
@@ -22,13 +17,11 @@ import type {
 import { buildQuickReportFromForm } from './utils/imageExtractor';
 import { buildAgentAuditPrompt } from './utils/promptBuilder';
 
-type WorkspaceTab = 'home' | 'result' | 'calculator';
-
 export function App() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
   const [form, setForm] = useState<AuditInputForm>(DEMO_INPUT_FORM);
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [report, setReport] = useState<AuditReport>(DEMO_AUDIT_REPORT);
+  const [activeNav, setActiveNav] = useState<'feeding' | 'report'>('feeding');
 
   const handleCategoryChange = (category: CategoryId) => {
     const formula = CATEGORY_FORMULAS[category];
@@ -77,63 +70,84 @@ export function App() {
     [form, costResult, images.length]
   );
 
-  const handleGenerateAndGoResult = () => {
+  const scrollToSection = (target: 'feeding' | 'report') => {
+    setActiveNav(target);
+    const el = document.getElementById(
+      target === 'feeding' ? 'section-feeding' : 'section-report'
+    );
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleGenerateReport = () => {
     const nextReport = buildQuickReportFromForm(form, costResult);
     setReport(nextReport);
-    setActiveTab('result');
+    scrollToSection('report');
   };
 
   return (
     <div className="app-shell">
+      {/* 顶部栏：白底黑字宋体 + 绿色盾牌里面打钩 */}
       <header className="topbar">
         <div className="topbar-brand">
-          <ShieldCheck size={22} className="brand-icon" />
-          <div>
-            <div className="topbar-title">电商单品供应链与成本穿透审计工作台</div>
-            <p>网页端识图喂料 ↔ Agent 联网穿透 ↔ 红绿灯报告与成本底线测算</p>
-          </div>
-        </div>
-        <div className="topbar-badge">
-          当前单品：<strong>{form.brandAndModel || '待喂料'}</strong>
+          <svg
+            className="shield-check-svg"
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z"
+              fill="#16A34A"
+            />
+            <path
+              d="M8.5 12.2L10.8 14.5L15.8 9.5"
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="topbar-title">电商单品供应链与成本穿透审计工作台</span>
         </div>
       </header>
 
-      {/* 类似浏览器的上方标签栏，可随时切换三个页面 */}
-      <nav className="browser-tabs-bar" aria-label="工作台页面标签栏">
-        <div className="browser-tabs-inner">
-          <button
-            type="button"
-            className={`browser-tab ${activeTab === 'home' ? 'browser-tab-active' : ''}`}
-            onClick={() => setActiveTab('home')}
-          >
-            <ScanSearch size={15} />
-            <span>主页 · 极简喂料与识图</span>
-          </button>
+      {/* 参考轻抖工作台：左侧固定侧边栏（含成本底线计算器） + 右侧主内容区 */}
+      <div className="layout-shell">
+        <aside className="sidebar">
+          <div className="sidebar-group">
+            <div className="sidebar-group-label">工作台导航</div>
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeNav === 'feeding' ? 'sidebar-nav-active' : ''}`}
+              onClick={() => scrollToSection('feeding')}
+            >
+              <ScanSearch size={16} />
+              <span>识图喂料主页</span>
+            </button>
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeNav === 'report' ? 'sidebar-nav-active' : ''}`}
+              onClick={() => scrollToSection('report')}
+            >
+              <FileCheck2 size={16} />
+              <span>审查报告结果</span>
+              <span className={`tab-dot dot-${report.verdict.light}`} />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            className={`browser-tab ${activeTab === 'result' ? 'browser-tab-active' : ''}`}
-            onClick={() => setActiveTab('result')}
-          >
-            <FileCheck2 size={15} />
-            <span>审计报告结果</span>
-            <span className={`tab-dot dot-${report.verdict.light}`} />
-          </button>
+          <div className="sidebar-divider" />
 
-          <button
-            type="button"
-            className={`browser-tab ${activeTab === 'calculator' ? 'browser-tab-active' : ''}`}
-            onClick={() => setActiveTab('calculator')}
-          >
-            <Calculator size={15} />
-            <span>产业带成本底线计算器</span>
-            <span className={`tab-dot dot-${costResult.light}`} />
-          </button>
-        </div>
-      </nav>
+          {/* 集成到侧边栏的产业带成本底线实时计算器 */}
+          <CostCalculator
+            form={form}
+            costResult={costResult}
+            onFormChange={setForm}
+          />
+        </aside>
 
-      <main className="workspace-page">
-        {activeTab === 'home' && (
+        <main className="main-content">
           <FeedingPanel
             form={form}
             images={images}
@@ -142,27 +156,16 @@ export function App() {
             onImagesChange={setImages}
             onResetDemo={handleResetDemo}
             onClearAll={handleClearAll}
-            onGenerateAndGoResult={handleGenerateAndGoResult}
+            onGenerateReport={handleGenerateReport}
           />
-        )}
 
-        {activeTab === 'result' && (
           <ReportPanel
             agentPrompt={agentPrompt}
             report={report}
             onReportLoaded={setReport}
-            onBackHome={() => setActiveTab('home')}
           />
-        )}
-
-        {activeTab === 'calculator' && (
-          <CostCalculator
-            form={form}
-            costResult={costResult}
-            onFormChange={setForm}
-          />
-        )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

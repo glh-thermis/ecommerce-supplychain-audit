@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Building2,
   Check,
   ClipboardCheck,
@@ -18,14 +17,12 @@ interface ReportPanelProps {
   agentPrompt: string;
   report: AuditReport;
   onReportLoaded: (next: AuditReport) => void;
-  onBackHome: () => void;
 }
 
 export const ReportPanel: React.FC<ReportPanelProps> = ({
   agentPrompt,
   report,
   onReportLoaded,
-  onBackHome,
 }) => {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [importText, setImportText] = useState('');
@@ -86,24 +83,16 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
   };
 
   return (
-    <section className="panel page-panel report-panel">
+    <section id="section-report" className="panel page-panel report-panel">
       <div className="panel-header">
         <div>
-          <h1 className="page-h1">审计报告结果页</h1>
+          <h2 className="section-h2">审查报告结果</h2>
           <p className="panel-subtitle">
-            展示第一页识别与初筛结果，支持一键复制 Agent 排查指令并导入联网穿透报告
+            展示识别与初筛结果，支持一键复制 Agent 排查指令并导入联网穿透报告
           </p>
         </div>
 
         <div className="btn-row">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onBackHome}
-          >
-            <ArrowLeft size={14} /> 返回喂料主页
-          </button>
-
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -210,7 +199,7 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
         )}
       </div>
 
-      {/* 4 大模块（桌面端 2x2 网格展示） */}
+      {/* 4 大模块 */}
       <div className="modules-grid modules-grid-2col">
         <article className="module-card">
           <div className="module-title">
