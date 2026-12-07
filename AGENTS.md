@@ -6,125 +6,108 @@
 
 ## 1. 项目概览与目录职责
 
-本项目旨在构建「网页端可视化协同 + Agent 联网穿透」闭环，用于对电商平台单品进行供应链溯源、出厂裸成本底线测算、企业工商及监管暗雷核查。
+本项目旨在构建 **「网页端可视化协同 + 本地实时穿透后端 + Agent 联网审计」** 闭环，用于在 3 分钟内对电商平台单品进行供应链溯源、出厂裸成本底线测算、企业工商及监管暗雷核查。
 
 ### 目录职责边界
 
 | 目录 / 文件 | 职责边界 |
 | :--- | :--- |
-| `web/` | 前端可视化协同工作台（Vite + React + TypeScript）。负责商品截图喂料、缺口拦截提示、成本底线实时计算、一键生成 Agent 排查指令，以及导入/渲染审计报告。**不承担联网爬虫或后台抓取任务**。 |
-| `skills/ecommerce-supplychain-audit/` | 供应链审计核心方法论与SOP定义。包含 `SKILL.md`（4步排查 SOP、防幻觉铁律、标准输出 Schema）与 `references/category_formulas.md`。 |
-| `skills/ecommerce-supplychain-audit/references/category_formulas.md` | **品类公式的唯一事实来源（Single Source of Truth, SSOT）**。所有产业带映射、原料克价口径、加工费/辅料/物流/平台扣点基准均以此文件为准；若前端预置公式发生调整，必须同步更新此文档（或以此文档为基准同步至 `web/src/data/`）。 |
-| `reports/` | 本地审计报告归档目录，存放 Agent 联网核查后回填的 `.json` 与 `.md` 报告，供网页端加载或人工复核。 |
+| `web/` | 前端可视化协同工作台（Vite + React + TypeScript）。负责商品截图喂料与本地 OCR（`tesseract.js`）、缺口拦截提示、成本底线实时计算、一键生成 Agent 排查指令、调用本地 SSE 实时审计流，以及导入/渲染红绿灯报告。**不承担联网爬虫或后台抓取任务**。 |
+| `server/index.mjs` | 零第三方依赖的本地 Node.js HTTP/SSE 服务（默认监听 `127.0.0.1:8787`）。提供 `GET /api/health` 与 `POST /api/audit/stream`，负责读取 `skills/` 规则、编排联网搜索（Bocha / Tavily）与 DeepSeek 流式推理、归一化报告并自动归档至 `reports/`。 |
+| `server/companyProvider.mjs` | 合规企业工商直连模块（阿里云市场 APPCODE 模式）及 72h 本地缓存读写（`server/cache/`），提取马甲与空壳风险信号。 |
+| `server/.env.local.example` | 后端环境变量模板（`PORT`、`DEEPSEEK_API_KEY`、`BOCHA_API_KEY`、`TAVILY_API_KEY`、`ALIYUN_COMPANY_*` 等）；本地实际密钥存放在不入库的 `server/.env.local`。 |
+| `skills/ecommerce-supplychain-audit/` | 供应链审计核心方法论与 SOP 定义。包含 `SKILL.md`（4 步排查 SOP、防幻觉铁律、输出契约引用）与 `references/category_formulas.md`。 |
+| `skills/ecommerce-supplychain-audit/references/category_formulas.md` | **品类公式的唯一事实来源（Single Source of Truth, SSOT）**。所有产业带映射、原料克价口径、加工费/辅料/物流/平台扣点基准均以此文件为准；若前端预置公式或后端兜底口径调整，必须同步对齐。 |
+| `reports/` | 本地审计报告归档目录。**仅 `reports/UCUB_GT309.json` 作为官方示例报告入库**，其余日常运行生成的 `.json`/`.md` 报告由 `.gitignore` 自动忽略。 |
 
 ---
 
-## 2. 环境与常用命令
+## 2. 环境、常用命令与改后验收门禁
 
 - **运行时基线**：Node.js `v24.x`（当前实测 `v24.16.0`）、npm `11.x`
-- **编码标准**：全项目源码与文档统一使用 **UTF-8** 编码（无 BOM）。
+- **编码标准**：全项目源码、配置与文档统一使用 **UTF-8** 编码（无 BOM）。
 
-### 前端常用命令（均在 `web/` 目录下执行）
+### 常用开发命令
 
-```bash
-# 1. 安装依赖（优先使用国内镜像源直连，严禁修改全局 npm 配置）
+```powershell
+# 1. 前端依赖安装与启动（在 web/ 目录下执行，严禁修改全局 npm 配置）
 cd web
 npm install --registry=https://registry.npmmirror.com
+npm run dev      # 启动 Vite 开发服务器（默认 5173，/api 代理至 127.0.0.1:8787）
+npm run build    # TypeScript 类型检查（tsc -b）与生产构建
 
-# 2. 启动本地开发服务器
-npm run dev
-
-# 3. TypeScript 类型检查与生产构建
-npm run build
+# 2. 本地实时审计后端启动（在仓库根目录执行）
+# 首次运行前需复制 server/.env.local.example 为 server/.env.local 并按需填写密钥
+node server/index.mjs
 ```
+
+### 改后验收门禁（Definition of Done）
+
+所有代码改动完成后，必须按影响范围执行对应验证并确认 0 报错：
+
+1. **改动前端（`web/`）**：执行 `cd web; npm run build`，确认 `tsc -b` 与 `vite build` 均无报错。
+2. **改动后端（`server/`）**：执行 `node --check server/index.mjs` 与 `node --check server/companyProvider.mjs` 语法检查；涉及路由或环境配置改动时，启动服务并探活 `GET /api/health`。
+3. **改动品类公式或报告契约**：必须同步核对以下四处口径一致：
+   - `skills/ecommerce-supplychain-audit/references/category_formulas.md`（业务口径 SSOT）
+   - `web/src/data/categoryFormulas.ts`（前端计算器预置公式）
+   - `web/src/types/audit.ts`（TypeScript 数据契约）
+   - `server/index.mjs`（Prompt 组装与 `normalizeAuditReport` 归一化逻辑）
 
 ---
 
-## 3. 人机协同工作流与数据契约
+## 3. 双模式人机协同工作流与数据契约
 
-本项目采用三段式人机协同闭环：
+本项目支持以下两种并行闭环，最终均产出统一格式的审计报告并由 `web/` 渲染：
 
-1. **网页端喂料与指令生成（Human → Prompt/JSON）**
-   - 用户在 `web/` 上传 1~3 张商品截图并填写关键参数（品牌/款号、发货地、实付价、品类、核心参数、企业全称）。
-   - 系统自动检测信息缺口并生成带缺口标注的 **Agent 排查指令（Prompt）** 或导出结构化输入 JSON。
-2. **Agent 联网穿透与回填（Agent → `reports/`）**
-   - Agent 接收指令后，严格按照 `skills/ecommerce-supplychain-audit/SKILL.md` 的 4 步 SOP 联网核查：工商注册与关联马甲、当前原料大宗行情价、行业/市场监管抽检暗雷、物理自测要点。
-   - 核查结果须按下方 **标准审计报告 JSON Schema** 输出并归档至 `reports/<品牌>_<款号>.json`（可选同步生成同名 `.md`）。
-3. **网页端渲染红绿灯报告（`reports/` → Web UI）**
-   - 用户将 Agent 返回的 JSON 粘贴或导入网页端，界面自动渲染「红绿灯总评卡 + 4 大审计模块」。
+- **模式 A：手工 Agent 协同闭环（零后端配置可用）**
+  1. 用户在 `web/` 上传 1~3 张商品截图（本地预览与 OCR 提取）并填写核心参数；
+  2. 系统检测信息缺口后生成带缺口标注的 **Agent 排查指令（Prompt）**；
+  3. Agent 严格按 `skills/ecommerce-supplychain-audit/SKILL.md` 的 4 步 SOP 联网核查并输出标准 JSON（可归档至 `reports/`）；
+  4. 用户将 JSON 粘贴或导入 `web/` 渲染红绿灯报告。
+- **模式 B：本地 Node SSE 实时穿透闭环（`server/`）**
+  1. 前端通过 `/api/audit/stream` 向本地 `server/index.mjs` 发起流式审计请求；
+  2. 后端加载 `SKILL.md` 与 `category_formulas.md`，按配置调用 Bocha/Tavily 联网检索 + 阿里云工商直连（优先命中 `server/cache/` 72h 缓存）+ DeepSeek 推理，实时推送 `stage` / `result` / `error` SSE 事件；
+  3. 后端执行 `normalizeAuditReport` 归一化并自动保存至 `reports/`，前端即时渲染。
 
-### 标准审计报告 JSON Schema（数据格式契约）
+### 标准审计报告数据契约（核心结构速查）
 
-```json
-{
-  "meta": {
-    "reportId": "string (如 UCUB-GT309-20261207)",
-    "auditedAt": "string (ISO-8601 或 YYYY-MM-DD)",
-    "brandAndModel": "string (品牌/款号)",
-    "category": "down_jacket | home_textile | outdoor_apparel | electronics_3c",
-    "shipFrom": "string (发货地)",
-    "actualPaidPrice": 0,
-    "coreSpecLabel": "string (核心参数描述，如 90%白鸭绒 180g)",
-    "companyName": "string (营业执照企业全称)"
-  },
-  "verdict": {
-    "light": "red | yellow | green",
-    "headline": "string (一句话红绿灯总评标题)",
-    "summary": "string (核心结论摘要，需明确成本线比对与风险点)",
-    "confidence": "high | medium | low",
-    "dataGaps": ["string (未能核实的信息缺口列表)"]
-  },
-  "companyProfile": {
-    "legalEntity": "string (工商核验全称)",
-    "registrationStatus": "string (存续/注销/经营异常等)",
-    "establishedDate": "string (成立日期)",
-    "registeredCapital": "string (注册资本)",
-    "businessScope": "string (经营范围摘要)",
-    "shellAndVestRisk": "string (马甲关联/贴牌代工/空壳风险评估)",
-    "sourceNote": "string (信息来源与核验日期)"
-  },
-  "costBreakdown": {
-    "industryBelt": "string (匹配产业带，如 浙江平湖 / 江苏常熟)",
-    "rawMaterialUnitPrice": "string (引用行情价及单位)",
-    "nakedCostMin": 0,
-    "nakedCostMax": 0,
-    "fulfillmentAndPlatformCost": 0,
-    "items": [
-      {
-        "name": "string (成本项名称)",
-        "min": 0,
-        "max": 0,
-        "basis": "string (测算依据)"
-      }
-    ],
-    "priceComparisonNote": "string (实付价 vs 裸成本底线比对结论)"
-  },
-  "regulatoryHazards": [
-    {
-      "severity": "high | medium | low",
-      "title": "string (暗雷/风险标题)",
-      "detail": "string (具体监管抽检通报、虚标手法或投诉高发点)",
-      "evidence": "string (核查来源或判定依据)"
-    }
-  ],
-  "physicalChecklist": [
-    {
-      "step": "string (自测步骤名称)",
-      "method": "string (到手后可执行的物理检查方法)",
-      "passCriteria": "string (合格/真货特征)",
-      "failSignal": "string (翻车/假货/虚标特征)"
-    }
-  ]
-}
-```
+完整 TypeScript 类型定义以 `web/src/types/audit.ts`（`AuditReport`）为代码级基准，后端归一化逻辑见 `server/index.mjs` 的 `normalizeAuditReport`。顶层必须包含以下 6 个字段：
+
+| 顶层字段 | 关键子字段与枚举约束 | 防幻觉与口径要求 |
+| :--- | :--- | :--- |
+| `meta` | `reportId`, `auditedAt`, `brandAndModel`, `category` (`down_jacket \| home_textile \| outdoor_apparel \| electronics_3c`), `shipFrom`, `actualPaidPrice` (number), `coreSpecLabel`, `companyName` | 必须与输入参数对齐；未提供字段不得伪造。 |
+| `verdict` | `light` (`red \| yellow \| green`), `headline`, `summary`, `confidence` (`high \| medium \| low`), `dataGaps` (`string[]`) | 实付价低于 `nakedCostMin + fulfillmentAndPlatformCost` 必判 `red`；存在关键缺口须写入 `dataGaps` 且 `confidence` 降级。 |
+| `companyProfile` | `legalEntity`, `registrationStatus`, `establishedDate`, `registeredCapital`, `businessScope`, `shellAndVestRisk`, `sourceNote` | 必须标注信息来源与核验日期；查无结果或未核验时如实填写 `"未核实（原因）"`。 |
+| `costBreakdown` | `industryBelt`, `rawMaterialUnitPrice`, `nakedCostMin`, `nakedCostMax`, `fulfillmentAndPlatformCost`, `items` (`{name, min, max, basis}[]`), `priceComparisonNote` | 原料与加工费口径必须引用 `category_formulas.md`，明确给出实付价与成本底线比对结论。 |
+| `regulatoryHazards` | `Array<{severity: 'high' \| 'medium' \| 'low', title, detail, evidence}>` | 注明监管抽检通报、常见虚标手法及核查依据。 |
+| `physicalChecklist` | `Array<{step, method, passCriteria, failSignal}>` | 输出 3~5 条消费者无需专业仪器即可执行的到手物理核验动作。 |
 
 ---
 
-## 4. 代码规范与硬边界
+## 4. Git 版本管理与提交规范
 
-1. **统一编码**：所有代码、配置文件、Markdown、JSON 均须使用 UTF-8 编码。
-2. **严禁爬虫代码**：严禁在 `web/` 或任何脚本中编写针对电商平台（淘宝/拼多多/抖音/1688 等）或工商平台（企查查/天眼查/国家企业信用信息公示系统等）的自动化爬虫、逆向签名或绕过反爬代码。联网核查仅限 Agent 通过合规搜索或用户人工喂料完成。
-3. **安全与 Git 红线**：
+1. **禁止入库清单**：严禁将以下文件加入 Git 版本控制（已由 `.gitignore` 拦截，切勿强制 `git add -f`）：
+   - 编译与运行缓存：`*.tsbuildinfo`、`dist/`、`node_modules/`、`server/cache/`
+   - 本地密钥与环境文件：`server/.env.local`、`.env`、`.env.*`（仅保留 `.env.local.example` 模板）
+   - 运行与临时产物：`reports/` 下除 `reports/UCUB_GT309.json` 外的日常审计报告、临时诊断文档（如 `orchestrator_check.md`）
+2. **提交规范（Conventional Commits）**：
+   - 使用语义化前缀：`feat:`（新功能）、`fix:`（缺陷修复）、`refactor:`（重构）、`style:`（样式/排版）、`docs:`（文档）、`chore:`（工程配置/构建/依赖）。
+   - 保持单次提交单一职责：勿将文档重构、`.gitignore` 调整与业务代码改动混在同一个 commit 中。
+3. **分支与里程碑 Tag 策略**：
+   - 日常小修与文档同步可在主干提交；涉及架构拆分、新外部 API 接入或 UI 大重构时，建议拉取 `feat/<模块>` 或 `refactor/<主题>` 分支自测通过后再合并。
+   - 重大功能里程碑验收通过后，统一打语义化 Annotated Tag（如 `v0.5.0`），便于快速回溯。
+
+---
+
+## 5. 代码规范、付费 API 与安全硬边界
+
+1. **统一编码**：所有代码、配置文件、Markdown、JSON 均须使用 UTF-8 编码（无 BOM）。
+2. **严禁爬虫代码**：严禁在 `web/`、`server/` 或任何脚本中编写针对电商平台（淘宝/拼多多/抖音/1688 等）或工商平台（企查查/天眼查/国家企业信用信息公示系统等）的自动化爬虫、逆向签名或绕过反爬代码。联网核查仅限合规 API、合法搜索或用户人工喂料完成。
+3. **外部付费 API 与本地服务安全红线**：
+   - 严禁在自动化测试、循环脚本中绕过 `server/cache/` 频繁调用付费接口（如阿里云工商 APPCODE、DeepSeek、Bocha/Tavily）。
+   - 服务端日志与返回给前端的报错信息中，严禁透出任何 `API_KEY`、`APPCODE` 或内部敏感凭证。
+   - 本地后端默认仅允许绑定 `127.0.0.1` 回环地址，禁止无鉴权直接暴露至公网。
+4. **Git 与系统安全红线**：
    - 严禁在仓库中硬编码或提交任何 API Key、Token、Cookie、个人隐私凭证。
-   - 严禁执行未授权的 `git push`、`git reset --hard`、`git clean -fd`。
+   - 严禁未经用户明确指令执行 `git push`、`git reset --hard`、`git clean -fd`。
    - 严禁修改系统级或全局 `npm` / `git` 代理配置。
