@@ -251,6 +251,10 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
             <span>
               <strong>DeepSeek（{liveMeta.model}）实时穿透完成</strong> · 耗时{' '}
               {(liveMeta.elapsedMs / 1000).toFixed(1)}s
+              {liveMeta.companyVerification?.status === 'verified' &&
+                ' · 工商 API 已直连核验'}
+              {liveMeta.companyVerification?.status === 'cached' &&
+                ' · 工商已核验（缓存命中，0 扣费）'}
               {liveMeta.savedFile ? (
                 <>
                   {' '}
@@ -305,8 +309,38 @@ export const ReportPanel: React.FC<ReportPanelProps> = ({
       {/* 4 大模块：单列行排列（一行一个模块，内容紧凑无大片留白） */}
       <div className="modules-stack">
         <article className="module-card">
-          <div className="module-title">
-            <Building2 size={16} /> 模块 1：工商与马甲档案
+          <div className="module-title module-title-between">
+            <span className="module-title-left">
+              <Building2 size={16} /> 模块 1：工商与马甲档案
+            </span>
+            {liveMeta?.companyVerification?.status === 'verified' && (
+              <span className="verify-badge verify-badge-ok">
+                工商 API 已直连核验
+              </span>
+            )}
+            {liveMeta?.companyVerification?.status === 'cached' && (
+              <span className="verify-badge verify-badge-ok">
+                工商已核验 · 缓存命中
+              </span>
+            )}
+            {liveMeta?.companyVerification &&
+              !['verified', 'cached', 'unconfigured'].includes(
+                liveMeta.companyVerification.status
+              ) && (
+                <span
+                  className={`verify-badge ${
+                    liveMeta.companyVerification.status === 'error'
+                      ? 'verify-badge-warn'
+                      : 'verify-badge-muted'
+                  }`}
+                >
+                  {liveMeta.companyVerification.status === 'skipped'
+                    ? '占位名已跳过扣费'
+                    : liveMeta.companyVerification.status === 'not_found'
+                      ? '工商接口未命中'
+                      : '工商接口异常'}
+                </span>
+              )}
           </div>
           <dl className="kv-list">
             <div>

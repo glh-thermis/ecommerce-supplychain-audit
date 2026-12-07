@@ -2,6 +2,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  getCompanyProviderStatus,
+  lookupCompanyProfile,
+} from './companyProvider.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,6 +58,7 @@ const DEEPSEEK_API_KEY = (process.env.DEEPSEEK_API_KEY || '').trim();
 const DEEPSEEK_MODEL = (process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim();
 const BOCHA_API_KEY = (process.env.BOCHA_API_KEY || '').trim();
 const TAVILY_API_KEY = (process.env.TAVILY_API_KEY || '').trim();
+const COMPANY_STATUS = getCompanyProviderStatus(process.env);
 
 const CATEGORY_LABELS = {
   down_jacket: '羽绒服',
@@ -155,7 +160,7 @@ async function searchWithTavily(query, signal) {
   }));
 }
 
-async function runWebSearchBundle(payload, parentSignal) {
+async function runWebSearchBundle(payload, companyResult, parentSignal) {
   const provider = getSearchProvider();
   if (provider === 'none') {
     return { provider: 'none', sections: [], warnings: [] };
@@ -164,7 +169,12 @@ async function runWebSearchBundle(payload, parentSignal) {
   const categoryName = CATEGORY_LABELS[payload.category] || payload.category;
   const queries = [];
 
-  if (payload.companyName && !payload.companyName.includes('示例')) {
+  if (companyResult?.profile?.legalEntity) {
+    queries.push({
+      label: '企业处罚与投诉风险',
+      query: `${companyResult.profile.legalEntity} 行政处罚 抽检 不合格 投诉`,
+    });
+  } else if (payload.companyName && !payload.companyName.includes('示例')) {
     queries.push({
       label: '工商与经营风险',
       query: `${payload.companyName} 工商 成立时间 注册资本 经营范围 行政处罚`,
@@ -212,7 +222,12 @@ async function runWebSearchBundle(payload, parentSignal) {
   return { provider, sections: results, warnings };
 }
 
-function buildSystemPrompt(skillText, formulasText, searchProvider) {
+function buildSystemPrompt(skillText, formulasText, searchProvider, companyResult) {
+  const hasVerifiedCompany = Boolean(companyResult?.profile);
+  const companyConstraint = hasVerifiedCompany
+    ? `当前已通过阿里云市场「企业工商标准版V2」直连核验到目标企业真实工商档案。你在 companyProfile 中必须 100% 严格采用后端提供的真实字段（legalEntity、registrationStatus、establishedDate、registeredCapital、businessScope），并在 sourceNote 写明「阿里云市场·企业工商标准版V2直连核验（${new Date().toISOString().slice(0, 10)}）」，同时禁止在 verdict.dataGaps 中声称“未核实基础工商信息”。`
+    : `当前工商直连状态为「${companyResult?.message || '未核验'}」，若无实时工商或搜索依据，严禁编造具体成立日期、注册资本或虚假通报，必须如实填写“未核实（原因）”并写入 verdict.dataGaps。`;
+
   return `你是「电商单品供应链与成本穿透审计专家」。请严格遵守以下项目规范（SKILL.md）与品类公式唯一事实来源（category_formulas.md），输出一份严谨、防幻觉的标准 JSON 审计报告。
 
 === 项目规范 SKILL.md ===
@@ -279,14 +294,36 @@ ${formulasText}
     }
   ]
 }
-3. 防幻觉红线：当前实时搜索源状态为「${searchProvider === 'none' ? '未接入外部实时搜索引擎（仅规则与知识库穿透）' : `已接入 ${searchProvider} 实时搜索`}」。若未检索到具体工商注册日期、注册资本或针对该企业的抽检通报，严禁编造具体数字或虚假通报，必须如实填写“未核实（原因）”并写入 verdict.dataGaps。
+3. 防幻觉红线：当前实时搜索源状态为「${searchProvider === 'none' ? '未接入外部实时搜索引擎（仅规则与知识库穿透）' : `已接入 ${searchProvider} 实时搜索`}」。${companyConstraint}
 4. 成本测算必须与前端输入的克重/数量、原料单价以及 category_formulas.md 中的固定工艺/履约基准严格一致，数值逻辑自洽。
 5. regulatoryHazards 至少提供 2~3 条高针对性风险点；physicalChecklist 至少提供 3 条消费者到手可立即操作的物理自测步骤。`;
 }
 
-function buildUserPrompt(payload, searchBundle) {
+function buildUserPrompt(payload, companyResult, searchBundle) {
   const today = new Date().toISOString().slice(0, 10);
   const categoryName = CATEGORY_LABELS[payload.category] || payload.category;
+
+  let companyContext = `（工商直连状态：${companyResult?.message || '未核验'}，无直连工商数据。）`;
+  if (companyResult?.profile) {
+    const p = companyResult.profile;
+    const signalsText =
+      companyResult.riskSignals?.length > 0
+        ? companyResult.riskSignals.map((s) => `  - [风险信号] ${s}`).join('\n')
+        : '  - 未触发新设/异常/非生产/零参保等硬性红线信号';
+    companyContext = `状态：${companyResult.message}
+- 企业全称：${p.legalEntity}
+- 统一社会信用代码：${p.creditCode || '未披露'}
+- 法定代表人：${p.legalPerson || '未披露'}
+- 登记状态：${p.registrationStatus || '未披露'}
+- 成立日期：${p.establishedDate || '未披露'}
+- 注册资本：${p.registeredCapital || '未披露'}（实缴：${p.paidInCapital || '接口未单独披露'}）
+- 参保人数：${p.insuredCount !== null && p.insuredCount !== undefined ? p.insuredCount : '未披露'}
+- 企业类型 / 行业：${p.companyType || '未披露'} / ${p.industry || '未披露'}
+- 注册地址：${p.address || '未披露'}
+- 经营范围：${p.businessScope || '未披露'}
+- 客观风控信号提取：
+${signalsText}`;
+  }
 
   let searchContext = '（本次未配置外部实时搜索 API Key，无实时网页检索结果。请严格执行防幻觉规则，工商实时状态与最新通报均标注未核实，重点完成产业带成本穿透、马甲结构风险分析、品类高频抽检暗雷与物理自测清单。）';
 
@@ -325,6 +362,9 @@ function buildUserPrompt(payload, searchBundle) {
 - 最低履约保本线：¥${payload.costResult?.totalFloorMin ?? '未知'}
 - 产业带匹配提示：${payload.costResult?.beltMatchNote ?? '无'}
 
+## 工商直连核验档案（阿里云市场 企业工商标准版V2）
+${companyContext}
+
 ## 外部联网检索证据（搜索源：${searchBundle.provider}）
 ${searchContext}
 
@@ -338,7 +378,7 @@ function extractJsonObject(rawText) {
   return JSON.parse(candidate);
 }
 
-function normalizeAuditReport(raw, payload, searchProvider) {
+function normalizeAuditReport(raw, payload, searchProvider, companyResult) {
   const today = new Date().toISOString().slice(0, 10);
   const safeCategory = [
     'down_jacket',
@@ -375,6 +415,11 @@ function normalizeAuditReport(raw, payload, searchProvider) {
     }
   }
 
+  const verifiedProfile = companyResult?.profile || null;
+  const fallbackCapital = verifiedProfile
+    ? `${verifiedProfile.registeredCapital || '未披露'}${verifiedProfile.paidInCapital && !verifiedProfile.paidInCapital.includes('未单独披露') ? `（实缴：${verifiedProfile.paidInCapital}）` : ''}`
+    : null;
+
   return {
     meta: {
       reportId:
@@ -392,7 +437,10 @@ function normalizeAuditReport(raw, payload, searchProvider) {
       coreSpecLabel:
         raw?.meta?.coreSpecLabel || payload.coreSpecText || '未填写',
       companyName:
-        raw?.meta?.companyName || payload.companyName || '未提供企业全称',
+        verifiedProfile?.legalEntity ||
+        raw?.meta?.companyName ||
+        payload.companyName ||
+        '未提供企业全称',
     },
     verdict: {
       light: safeLight,
@@ -403,21 +451,36 @@ function normalizeAuditReport(raw, payload, searchProvider) {
     },
     companyProfile: {
       legalEntity:
+        verifiedProfile?.legalEntity ||
         raw?.companyProfile?.legalEntity ||
         payload.companyName ||
         '未提供企业全称',
       registrationStatus:
+        verifiedProfile?.registrationStatus ||
         raw?.companyProfile?.registrationStatus ||
         '未核实（待接入实时工商检索源）',
-      establishedDate: raw?.companyProfile?.establishedDate || '未核实',
-      registeredCapital: raw?.companyProfile?.registeredCapital || '未核实',
-      businessScope: raw?.companyProfile?.businessScope || '未核实',
+      establishedDate:
+        verifiedProfile?.establishedDate ||
+        raw?.companyProfile?.establishedDate ||
+        '未核实',
+      registeredCapital:
+        fallbackCapital ||
+        raw?.companyProfile?.registeredCapital ||
+        '未核实',
+      businessScope:
+        verifiedProfile?.businessScope ||
+        raw?.companyProfile?.businessScope ||
+        '未核实',
       shellAndVestRisk:
         raw?.companyProfile?.shellAndVestRisk ||
-        '建议核对营业执照原图经营范围是否含生产/制造资质。',
+        (companyResult?.riskSignals?.length
+          ? companyResult.riskSignals.join('；')
+          : '建议核对营业执照原图经营范围是否含生产/制造资质。'),
       sourceNote:
-        raw?.companyProfile?.sourceNote ||
-        `DeepSeek (${DEEPSEEK_MODEL}) · ${today} · 搜索源：${searchProvider}`,
+        verifiedProfile
+          ? `阿里云市场·企业工商标准版V2直连核验（${companyResult.fromCache ? '72h本地缓存' : '实时接口'}）+ DeepSeek (${DEEPSEEK_MODEL}) · ${today}`
+          : raw?.companyProfile?.sourceNote ||
+            `DeepSeek (${DEEPSEEK_MODEL}) · ${today} · 搜索源：${searchProvider}`,
     },
     costBreakdown: {
       industryBelt:
@@ -536,8 +599,8 @@ async function handleAuditStream(req, res) {
     // Stage 1: 读取项目 SSOT 规范
     sendSse(res, 'stage', {
       step: 1,
-      total: 4,
-      percent: 15,
+      total: 5,
+      percent: 12,
       message: '正在加载 SKILL.md 防幻觉铁律与 category_formulas.md 品类公式库…',
     });
 
@@ -548,37 +611,59 @@ async function handleAuditStream(req, res) {
       ? fs.readFileSync(FORMULAS_PATH, 'utf-8')
       : '';
 
-    // Stage 2: 外部实时搜索（已配 Key 时执行，未配时显式说明并优雅降级）
-    const provider = getSearchProvider();
+    // Stage 2: 工商直连核验（带 72h 缓存与占位名防浪费守卫）
     sendSse(res, 'stage', {
       step: 2,
-      total: 4,
-      percent: 38,
-      message:
+      total: 5,
+      percent: 30,
+      message: COMPANY_STATUS.configured
+        ? '正在核验企业工商登记档案（优先命中 72h 本地缓存）…'
+        : '未配置工商 API AppCode，跳过工商直连核验…',
+    });
+
+    const companyResult = await lookupCompanyProfile(payload.companyName, {
+      endpoint: COMPANY_STATUS.endpoint,
+      appCode: COMPANY_STATUS.configured
+        ? (process.env.ALIYUN_COMPANY_APPCODE || '').trim()
+        : '',
+      ttlHours: COMPANY_STATUS.cacheTtlHours,
+      signal: abortController.signal,
+    });
+
+    // Stage 3: 外部实时搜索（已配 Key 时执行，未配时显式说明并优雅降级）
+    const provider = getSearchProvider();
+    sendSse(res, 'stage', {
+      step: 3,
+      total: 5,
+      percent: 52,
+      message: `${companyResult.message}；${
         provider === 'none'
-          ? '未配置外部搜索 Key，切换为 DeepSeek 深度规则穿透模式（未核实项自动标注缺口）…'
-          : `正在通过 ${provider} 实时检索工商主体、原料行情与市场监管抽检暗雷…`,
+          ? '未配置外部搜索 Key，切换为规则穿透模式…'
+          : `正在通过 ${provider} 实时检索行情与监管抽检暗雷…`
+      }`,
     });
 
     const searchBundle = await runWebSearchBundle(
       payload,
+      companyResult,
       abortController.signal
     );
 
-    // Stage 3: 调用 DeepSeek API
+    // Stage 4: 调用 DeepSeek API
     sendSse(res, 'stage', {
-      step: 3,
-      total: 4,
-      percent: 68,
+      step: 4,
+      total: 5,
+      percent: 76,
       message: `正在调用 DeepSeek（${DEEPSEEK_MODEL}）执行 4 步供应链与成本底线穿透分析…`,
     });
 
     const systemPrompt = buildSystemPrompt(
       skillText,
       formulasText,
-      searchBundle.provider
+      searchBundle.provider,
+      companyResult
     );
-    const userPrompt = buildUserPrompt(payload, searchBundle);
+    const userPrompt = buildUserPrompt(payload, companyResult, searchBundle);
 
     const dsTimeout = setTimeout(() => abortController.abort(), 90000);
     let dsResp;
@@ -624,11 +709,11 @@ async function handleAuditStream(req, res) {
       throw new Error('DeepSeek 返回内容为空，请重试');
     }
 
-    // Stage 4: 校验 Schema 并归档到 reports/
+    // Stage 5: 校验 Schema 并归档到 reports/
     sendSse(res, 'stage', {
-      step: 4,
-      total: 4,
-      percent: 92,
+      step: 5,
+      total: 5,
+      percent: 94,
       message: '正在校验标准 AuditReport Schema 并自动归档至 reports/ 目录…',
     });
 
@@ -636,7 +721,8 @@ async function handleAuditStream(req, res) {
     const report = normalizeAuditReport(
       parsedRaw,
       payload,
-      searchBundle.provider
+      searchBundle.provider,
+      companyResult
     );
     const savedFile = saveReportToDisk(report);
     const elapsedMs = Date.now() - startedAt;
@@ -647,6 +733,12 @@ async function handleAuditStream(req, res) {
       savedFile,
       searchProvider: searchBundle.provider,
       searchWarnings: searchBundle.warnings,
+      companyVerification: {
+        status: companyResult.status,
+        fromCache: companyResult.fromCache,
+        provider: companyResult.provider,
+        message: companyResult.message,
+      },
       model: DEEPSEEK_MODEL,
       elapsedMs,
     });
@@ -682,6 +774,8 @@ const server = http.createServer(async (req, res) => {
       hasDeepSeekKey: Boolean(DEEPSEEK_API_KEY),
       model: DEEPSEEK_MODEL,
       searchProvider: getSearchProvider(),
+      hasCompanyAppCode: COMPANY_STATUS.configured,
+      companyProvider: COMPANY_STATUS.provider,
     });
     return;
   }

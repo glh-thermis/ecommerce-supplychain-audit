@@ -11,10 +11,18 @@ export interface AuditStageEvent {
   message: string;
 }
 
+export interface CompanyVerificationMeta {
+  status: 'verified' | 'cached' | 'skipped' | 'not_found' | 'error' | 'unconfigured';
+  fromCache: boolean;
+  provider: string;
+  message: string;
+}
+
 export interface LiveAuditResultMeta {
   savedFile: string;
   searchProvider: 'bocha' | 'tavily' | 'none';
   searchWarnings: string[];
+  companyVerification?: CompanyVerificationMeta;
   model: string;
   elapsedMs: number;
 }
@@ -100,12 +108,15 @@ export async function runLiveAuditStream(
     if (eventName === 'stage') {
       callbacks.onStage({
         step: Number(parsed.step) || 1,
-        total: Number(parsed.total) || 4,
+        total: Number(parsed.total) || 5,
         percent: Number(parsed.percent) || 10,
         message: String(parsed.message || '正在处理…'),
       });
     } else if (eventName === 'result') {
       receivedTerminalEvent = true;
+      const rawCv = parsed.companyVerification as
+        | Partial<CompanyVerificationMeta>
+        | undefined;
       callbacks.onResult(parsed.report as AuditReport, {
         savedFile: String(parsed.savedFile || ''),
         searchProvider:
@@ -114,6 +125,16 @@ export async function runLiveAuditStream(
         searchWarnings: Array.isArray(parsed.searchWarnings)
           ? parsed.searchWarnings.map(String)
           : [],
+        companyVerification: rawCv
+          ? {
+              status:
+                (rawCv.status as CompanyVerificationMeta['status']) ||
+                'unconfigured',
+              fromCache: Boolean(rawCv.fromCache),
+              provider: String(rawCv.provider || 'none'),
+              message: String(rawCv.message || ''),
+            }
+          : undefined,
         model: String(parsed.model || 'deepseek-chat'),
         elapsedMs: Number(parsed.elapsedMs) || 0,
       });

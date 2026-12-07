@@ -110,7 +110,7 @@ export function App() {
     setLiveMeta(null);
     setAuditStage({
       step: 1,
-      total: 4,
+      total: 5,
       percent: 10,
       message: '正在连接本地审计后端并读取项目防幻觉规范…',
     });

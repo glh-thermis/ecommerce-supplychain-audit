@@ -6,5 +6,6 @@ dist-ssr/
 .env.*
 !.env.local.example
 !server/.env.local.example
+server/cache/
 .DS_Store
 *.bak
