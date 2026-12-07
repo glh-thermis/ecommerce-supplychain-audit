@@ -9,3 +9,8 @@ dist-ssr/
 server/cache/
 .DS_Store
 *.bak
+*.tsbuildinfo
+orchestrator_check.md
+reports/*.json
+reports/*.md
+!reports/UCUB_GT309.json
